@@ -27,7 +27,7 @@ func newColumnMap(t reflect.Type, fieldIndex []int, prefixes []string) ColumnMap
 	var subColMaps []ColumnMap
 	for i := 0; i < n; i++ {
 		f := t.Field(i)
-		if f.Anonymous && (f.Type.Kind() == reflect.Struct || f.Type.Kind() == reflect.Ptr) {
+		if f.Anonymous && (f.Type.Kind() == reflect.Struct || f.Type.Kind() == reflect.Pointer) {
 			goquTag := tag.New("db", f.Tag)
 			if !goquTag.Contains("-") {
 				subColMaps = append(subColMaps, getStructColumnMap(&f, fieldIndex, goquTag.Values(), prefixes))
@@ -104,7 +104,7 @@ func getStructColumnMap(f *reflect.StructField, fieldIndex []int, fieldNames, pr
 	subFieldIndexes := concatFieldIndexes(fieldIndex, f.Index)
 	subPrefixes := prefixes
 	subPrefixes = append(subPrefixes, fieldNames...)
-	if f.Type.Kind() == reflect.Ptr {
+	if f.Type.Kind() == reflect.Pointer {
 		return newColumnMap(f.Type.Elem(), subFieldIndexes, subPrefixes)
 	}
 	return newColumnMap(f.Type, subFieldIndexes, subPrefixes)

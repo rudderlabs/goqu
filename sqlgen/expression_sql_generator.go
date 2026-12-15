@@ -116,7 +116,7 @@ func (esg *expressionSQLGenerator) Generate(b sb.SQLBuilder, val interface{}) {
 		esg.literalTime(b, *v)
 	case driver.Valuer:
 		// See https://github.com/golang/go/commit/0ce1d79a6a771f7449ec493b993ed2a720917870
-		if rv := reflect.ValueOf(val); rv.Kind() == reflect.Ptr &&
+		if rv := reflect.ValueOf(val); rv.Kind() == reflect.Pointer &&
 			rv.IsNil() &&
 			rv.Type().Elem().Implements(valuerReflectType) {
 			esg.literalNil(b)

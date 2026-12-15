@@ -41,7 +41,7 @@ func getDB() *goqu.Database {
 		if dbURI == "" {
 			dbURI = defaultDBURI
 		}
-		uri, err := pq.ParseURL(dbURI)
+		uri, err := pq.ParseURL(dbURI) //nolint:staticcheck // Preserve PG_URI URL validation and its error messages.
 		if err != nil {
 			panic(err)
 		}

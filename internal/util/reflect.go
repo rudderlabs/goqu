@@ -61,7 +61,7 @@ func IsInvalid(k reflect.Kind) bool {
 }
 
 func IsPointer(k reflect.Kind) bool {
-	return k == reflect.Ptr
+	return k == reflect.Pointer
 }
 
 func IsNil(v reflect.Value) bool {
@@ -69,7 +69,7 @@ func IsNil(v reflect.Value) bool {
 		return true
 	}
 	switch v.Kind() {
-	case reflect.Ptr, reflect.Interface, reflect.Slice, reflect.Map, reflect.Chan, reflect.Func:
+	case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map, reflect.Chan, reflect.Func:
 		return v.IsNil()
 	default:
 		return false
@@ -110,7 +110,7 @@ func SetColumnRenameFunction(newFunction func(string) string) {
 // GetSliceElementType returns the type for a slices elements.
 func GetSliceElementType(val reflect.Value) reflect.Type {
 	elemType := val.Type().Elem()
-	if elemType.Kind() == reflect.Ptr {
+	if elemType.Kind() == reflect.Pointer {
 		elemType = elemType.Elem()
 	}
 
@@ -120,7 +120,7 @@ func GetSliceElementType(val reflect.Value) reflect.Type {
 // AppendSliceElement will append val to slice. Handles slice of pointers and
 // not pointers. Val needs to be a pointer.
 func AppendSliceElement(slice, val reflect.Value) {
-	if slice.Type().Elem().Kind() == reflect.Ptr {
+	if slice.Type().Elem().Kind() == reflect.Pointer {
 		slice.Set(reflect.Append(slice, val))
 	} else {
 		slice.Set(reflect.Append(slice, reflect.Indirect(val)))
@@ -131,12 +131,12 @@ func GetTypeInfo(i interface{}, val reflect.Value) (reflect.Type, reflect.Kind) 
 	var t reflect.Type
 	valKind := val.Kind()
 	if valKind == reflect.Slice {
-		if reflect.ValueOf(i).Kind() == reflect.Ptr {
+		if reflect.ValueOf(i).Kind() == reflect.Pointer {
 			t = reflect.TypeOf(i).Elem().Elem()
 		} else {
 			t = reflect.TypeOf(i).Elem()
 		}
-		if t.Kind() == reflect.Ptr {
+		if t.Kind() == reflect.Pointer {
 			t = t.Elem()
 		}
 		valKind = t.Kind()
@@ -172,7 +172,7 @@ func SafeSetFieldByIndex(v reflect.Value, fieldIndex []int, src interface{}) (re
 	default:
 		f := v.Field(fieldIndex[0])
 		switch f.Kind() {
-		case reflect.Ptr:
+		case reflect.Pointer:
 			s := f
 			if f.IsNil() || !f.IsValid() {
 				s = reflect.New(f.Type().Elem())
