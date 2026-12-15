@@ -1,35 +1,45 @@
 name: Test
 on:
   push:
-    branches:       # Array of patterns that match refs/heads
-      - main        # Push events on master branch
-      - releases/*  # Push events to branches matching refs/heads/releases/*
-  pull_request:     # Specify a second event with pattern matching
-permissions:
-  contents: read
+    branches:
+      - main
+      - releases/*
+  pull_request:
+  merge_group:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     name: test
     runs-on: ubuntu-latest
-    env:
-      GO_VERSION: "1.22"
-      MYSQL_VERSION: "8"
-      POSTGRES_VERSION: "15"
-      SQLSERVER_VERSION: "2022-latest"
+    timeout-minutes: 30
+    permissions:
+      contents: read # actions/checkout fetches the repository
     steps:
-    - name: Harden the runner (Audit all outbound calls)
-      uses: step-security/harden-runner@fa2e9d605c4eeb9fcad4c99c224cee0c6c7f3594 # v2.16.0
-      with:
-        egress-policy: audit
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
 
-    - name: checkout
-      uses: actions/checkout@f43a0e5ff2bd294095638e18286ca9a3d1956744 # v3.6.0
-    - name: Test
-      run: docker compose run goqu-coverage
-    - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4.6.0
-      with:
-        token: ${{ secrets.CODECOV_TOKEN }}
-        fail_ci_if_error: false
-        verbose: true
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test
+        # The compose file builds the test image from GO_VERSION, so it follows go.mod.
+        run: |
+          GO_VERSION="$(awk '$1 == "go" {print $2; exit}' go.mod)"
+          GO_VERSION="$GO_VERSION" docker compose run goqu-coverage
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+          verbose: true

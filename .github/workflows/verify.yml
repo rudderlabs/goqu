@@ -7,66 +7,99 @@ on:
       - master
       - main
   pull_request:
-permissions:
-  contents: read
+  merge_group:
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   generate:
+    permissions:
+      contents: read # actions/checkout fetches the repository
     name: generated files
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@fa2e9d605c4eeb9fcad4c99c224cee0c6c7f3594 # v2.16.0
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          check-latest: true
-          cache: true
-          go-version: 1.22
+          persist-credentials: false
+
+      - name: Check release major against Go module path
+        run: |
+          module_major=$(sed -nE 's|^module[[:space:]]+[^[:space:]]+/v([1-9][0-9]*)[[:space:]]*$|\1|p' go.mod)
+          if [[ -z "$module_major" ]]; then
+            echo '::error file=go.mod::The Go module path must end in /vN.'
+            exit 1
+          fi
+          if ! release_major=$(jq -er '."." | capture("^(?<major>[0-9]+)\\.").major' .release-please-manifest.json); then
+            echo '::error file=.release-please-manifest.json::The root release version must include a numeric major.'
+            exit 1
+          fi
+          if [[ "$release_major" != "$module_major" ]]; then
+            echo "::error file=.release-please-manifest.json::Release major v$release_major must match Go module path suffix /v$module_major."
+            exit 1
+          fi
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          cache: false
+          go-version-file: go.mod
       - run: go version
 
       - run: go mod tidy
-      - run: git diff --exit-code go.mod
+      - run: git diff --exit-code -- go.mod go.sum
+        id: check-modules
       - name: Error message
-        if: ${{ failure() }}
-        run: echo '::error file=go.mod,line=1,col=1::Inconsistent go mod file. Ensure you have run `go mod tidy` and committed the files locally.'; echo '::error file=enterprise_mod.go,line=1,col=1::Possible missing enterprise exclusive dependencies.'
+        if: ${{ failure() && steps.check-modules.outcome == 'failure' }}
+        run: echo '::error file=go.mod,line=1,col=1::Run go mod tidy and commit the resulting module files.'
 
-      - run: make generate
+      - run: go generate ./...
       - run: git diff --exit-code
+        id: check-generated
       - name: Error message
-        if: ${{ failure() }}
-        run: echo '::error file=Makefile,line=11,col=1::Incorrectly generated files. Ensure you have run `make generate` and committed the files locally.'
+        if: ${{ failure() && steps.check-generated.outcome == 'failure' }}
+        run: echo '::error file=Makefile,line=11,col=1::Run make generate and commit the resulting files.'
 
-      - run: make fmt
+      - name: Check formatting with the Makefile's formatters
+        run: |
+          export GOBIN="$RUNNER_TEMP/goqu-formatters"
+          # Keep the existing formatting baseline for this dependency and CI update.
+          go install mvdan.cc/gofumpt@v0.7.0
+          go install golang.org/x/tools/cmd/goimports@v0.54.0
+          PATH="$GOBIN:$PATH" make -o install-tools fmt
       - run: git diff --exit-code
+        id: check-format
       - name: Error message
-        if: ${{ failure() }}
-        run: echo 'Not formatted files. Ensure you have run `make fmt` and committed the files locally.'
+        if: ${{ failure() && steps.check-format.outcome == 'failure' }}
+        run: echo '::error::Apply formatting with the tool versions in the formatting step and commit the resulting files.'
   linting:
     permissions:
-      contents: read  # for actions/checkout to fetch code
-      pull-requests: read  # for golangci/golangci-lint-action to fetch pull requests
+      contents: read # actions/checkout and golangci-lint-action read the repository
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@fa2e9d605c4eeb9fcad4c99c224cee0c6c7f3594 # v2.16.0
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: 1.22
-          check-latest: true
-          cache: true
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6.5.2
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          version: v1.56.2
-          args: 
-            -v
-            --timeout 10m
+          go-version-file: go.mod
+          cache: false
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          skip-cache: true
+          args: --timeout=10m

@@ -1,8 +1,6 @@
-version: "2"
-
 services:
   postgres:
-    image: "postgres:${POSTGRES_VERSION}"
+    image: "postgres:${POSTGRES_VERSION:-15}"
     environment:
       - "POSTGRES_USER=postgres"
       - "POSTGRES_DB=goqupostgres"
@@ -13,7 +11,7 @@ services:
       - "5432:5432"
 
   mysql:
-    image: "mysql:${MYSQL_VERSION}"
+    image: "mysql:${MYSQL_VERSION:-8}"
     environment:
       - "MYSQL_DATABASE=goqumysql"
       - "MYSQL_ALLOW_EMPTY_PASSWORD=yes"
@@ -23,7 +21,7 @@ services:
       - "3306:3306"
 
   sqlserver:
-    image: "mcr.microsoft.com/mssql/server:${SQLSERVER_VERSION}"
+    image: "mcr.microsoft.com/mssql/server:${SQLSERVER_VERSION:-2022-latest}"
     environment:
       - "ACCEPT_EULA=Y"
       - "SA_PASSWORD=qwe123QWE"
@@ -33,12 +31,14 @@ services:
       - "1433:1433"
 
   goqu:
-    image: "golang:${GO_VERSION}"
+    image: "golang:${GO_VERSION:-1.27}"
     command: ["./wait-for-it.sh", "postgres:5432", "--", "./wait-for-it.sh", "mysql:3306", "--", "./wait-for-it.sh", "sqlserver:1433", "--", "./go.test.sh"]
     working_dir: /go/src/github.com/rudderlabs/goqu
     volumes:
       - "./:/go/src/github.com/rudderlabs/goqu"
     environment:
+      # SQL Server's self-signed test certificate can have a negative serial number.
+      GODEBUG: x509negativeserial=1
       MYSQL_URI: 'root@tcp(mysql:3306)/goqumysql?parseTime=true'
       PG_URI: 'postgres://postgres:@postgres:5432/goqupostgres?sslmode=disable'
       SQLSERVER_URI: 'sqlserver://sa:qwe123QWE@sqlserver:1433?database=master&connection+timeout=30'
@@ -47,12 +47,14 @@ services:
       - mysql
       - sqlserver
   goqu-coverage:
-    image: "golang:${GO_VERSION}"
+    image: "golang:${GO_VERSION:-1.27}"
     command: ["./wait-for-it.sh", "postgres:5432", "--", "./wait-for-it.sh", "mysql:3306", "--",  "./wait-for-it.sh", "sqlserver:1433", "--", "./go.coverage.sh"]
     working_dir: /go/src/github.com/rudderlabs/goqu
     volumes:
       - "./:/go/src/github.com/rudderlabs/goqu"
     environment:
+      # SQL Server's self-signed test certificate can have a negative serial number.
+      GODEBUG: x509negativeserial=1
       MYSQL_URI: 'root@tcp(mysql:3306)/goqumysql?parseTime=true'
       PG_URI: 'postgres://postgres:@postgres:5432/goqupostgres?sslmode=disable'
       SQLSERVER_URI: 'sqlserver://sa:qwe123QWE@sqlserver:1433?database=master&connection+timeout=30'

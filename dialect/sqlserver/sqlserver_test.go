@@ -9,7 +9,7 @@ import (
 
 	"github.com/rudderlabs/goqu/v10/dialect/mysql"
 
-	_ "github.com/denisenkom/go-mssqldb"
+	_ "github.com/microsoft/go-mssqldb"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/rudderlabs/goqu/v10"
